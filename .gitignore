@@ -35,3 +35,6 @@ deploy.ps1
 !.vscode/extensions.json
 .idea
 .DS_Store
+
+# Cache du compilateur TypeScript
+*.tsbuildinfo
