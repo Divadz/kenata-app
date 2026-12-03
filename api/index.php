@@ -926,7 +926,7 @@ const CONCERT_JSON = ['contacts', 'ticket_links', 'roadmap', 'gear_checklist'];
 const CONCERT_STRS = [
     'venue_name' => 255, 'poster_url' => 1024, 'tech_sheet_url' => 1024, 'address' => 512,
     'maps_url' => 1024, 'parking' => 512, 'greenroom' => 512, 'catering' => 512,
-    'fee' => 255, 'lodging' => 512,
+    'fee' => 255, 'lodging' => 512, 'contract_signer' => 255, 'sets_info' => 255,
 ];
 
 function require_concert(string $id): array
@@ -955,6 +955,7 @@ function present_concert(array $row): array
     $row['is_option'] = (bool) $row['is_option'];
     $row['paid'] = (bool) $row['paid'];
     $row['invoice_sent'] = !empty($row['invoice_sent_at']);
+    $row['guso_sound_fee'] = $row['guso_sound_fee'] !== null ? (float) $row['guso_sound_fee'] : null;
     $row['target_duration_min'] = $row['target_duration_min'] !== null ? (int) $row['target_duration_min'] : null;
     return $row;
 }
@@ -1003,6 +1004,14 @@ function sanitize_concert(array $b): array
     if (array_key_exists('paid_date', $b)) {
         $d = trim((string) ($b['paid_date'] ?? ''));
         $out['paid_date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : null;
+    }
+    if (array_key_exists('contract_signed_at', $b)) {
+        $d = trim((string) ($b['contract_signed_at'] ?? ''));
+        $out['contract_signed_at'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : null;
+    }
+    if (array_key_exists('guso_sound_fee', $b)) {
+        $v = trim(str_replace(',', '.', (string) ($b['guso_sound_fee'] ?? '')));
+        $out['guso_sound_fee'] = is_numeric($v) && (float) $v > 0 ? round((float) $v, 2) : null;
     }
     if (array_key_exists('visibility', $b)) {
         $out['visibility'] = ($b['visibility'] ?? '') === 'public' ? 'public' : 'private';
@@ -1275,11 +1284,14 @@ function concert_get(string $id): never
 
 function concert_update(string $id): never
 {
-    Auth::requireMember();
+    $member = Auth::requireMember();
     Auth::enforceCsrf();
-    require_concert($id);
+    $current = require_concert($id);
     $b = read_json();
     $fields = sanitize_concert($b);
+    if (!in_array($member['role'], ['owner', 'admin'], true)) {
+        $fields = protect_contract_fields($fields, $current);
+    }
     // Un setlist_id fourni doit appartenir au groupe, sinon on le met à null.
     if (array_key_exists('setlist_id', $b)) {
         $sid = $b['setlist_id'];
@@ -1297,6 +1309,25 @@ function concert_update(string $id): never
         $stmt->execute($fields + ['id' => $id, 'gid' => group_id()]);
     }
     json_response(['ok' => true]);
+}
+
+/** Champs du contrat : modifiables par owner et admins seulement (les membres les lisent). */
+function protect_contract_fields(array $fields, array $current): array
+{
+    foreach (['contract_signer', 'sets_info', 'guso_sound_fee', 'contract_signed_at'] as $k) {
+        unset($fields[$k]);
+    }
+    if (array_key_exists('contacts', $fields)) {
+        $old = $current['contacts'] ? json_decode((string) $current['contacts'], true) : [];
+        $new = $fields['contacts'] !== null ? json_decode((string) $fields['contacts'], true) : [];
+        $new = is_array($new) ? $new : [];
+        unset($new['contract_address']);
+        if (!empty($old['contract_address'])) {
+            $new['contract_address'] = $old['contract_address'];
+        }
+        $fields['contacts'] = $new ? json_encode($new, JSON_UNESCAPED_UNICODE) : null;
+    }
+    return $fields;
 }
 
 function concert_delete(string $id): never
@@ -1989,7 +2020,7 @@ function billing_load(): array
 
 function billing_get(): never
 {
-    Auth::requireOwner();
+    Auth::requireAdmin();
     json_response(billing_load() ?: (object) []);
 }
 
@@ -2044,7 +2075,7 @@ const INVOICE_COLS = 'id, number, year, seq, concert_id, issue_date, due_date, s
 
 function invoices_list(): never
 {
-    Auth::requireOwner();
+    Auth::requireMember();
     $concertId = trim((string) ($_GET['concert_id'] ?? ''));
     if ($concertId !== '') {
         $st = db()->prepare('SELECT ' . INVOICE_COLS . ' FROM invoices WHERE group_id = ? AND concert_id = ? ORDER BY year DESC, seq DESC');
@@ -2058,7 +2089,7 @@ function invoices_list(): never
 
 function invoice_create(): never
 {
-    Auth::requireOwner();
+    Auth::requireAdmin();
     Auth::enforceCsrf();
     require_once __DIR__ . '/lib/Invoice.php';
     $b = read_json();
@@ -2158,7 +2189,7 @@ function invoice_create(): never
 
 function invoice_pdf(string $id): never
 {
-    Auth::requireOwner();
+    Auth::requireMember();
     $st = db()->prepare('SELECT number, pdf_data FROM invoices WHERE id = ? AND group_id = ?');
     $st->execute([$id, group_id()]);
     $row = $st->fetch();
@@ -2200,7 +2231,7 @@ function invoice_share_pdf(string $token): never
 /** Régénère (défaut) ou révoque le jeton de partage d'une facture — owner. */
 function invoice_share_set(string $id): never
 {
-    Auth::requireOwner();
+    Auth::requireAdmin();
     Auth::enforceCsrf();
     $chk = db()->prepare('SELECT id FROM invoices WHERE id = ? AND group_id = ?');
     $chk->execute([$id, group_id()]);
@@ -2220,7 +2251,7 @@ function invoice_share_set(string $id): never
 /** Importe un PDF de facture existante (ancien système) et flague le concert. */
 function invoice_import(): never
 {
-    Auth::requireOwner();
+    Auth::requireAdmin();
     Auth::enforceCsrf();
 
     if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
@@ -2282,7 +2313,7 @@ function invoice_import(): never
 /** Envoie la facture par mail (PDF en pièce jointe) et flague le concert. */
 function invoice_send(string $id): never
 {
-    Auth::requireOwner();
+    Auth::requireAdmin();
     Auth::enforceCsrf();
     require_once __DIR__ . '/lib/Mailer.php';
     $b = read_json();
@@ -2330,7 +2361,7 @@ function invoice_send(string $id): never
 
 function invoice_delete(string $id): never
 {
-    Auth::requireOwner();
+    Auth::requireAdmin();
     Auth::enforceCsrf();
     $pdo = db();
     $pdo->beginTransaction();
@@ -2449,6 +2480,305 @@ function push_test(): never
 }
 
 // ---------------------------------------------------------------------------
+// Devis & contrats — modèles Google Docs, génération dans le Drive du groupe
+// ---------------------------------------------------------------------------
+
+const DOC_SETTINGS_STRS = [
+    'folder_url', 'tpl_devis_url', 'tpl_prive_url', 'tpl_petit_url', 'tpl_grand_url', 'rider_url', 'rider_version',
+    'representative', 'representative_title', 'sign_city', 'court', 'listen_url',
+];
+const DOC_SETTINGS_TAGS = ['tags_sono_orga', 'tags_sound_engineer', 'tags_outdoor'];
+
+function doc_settings_load(): array
+{
+    $st = db()->prepare('SELECT doc_settings FROM app_group WHERE id = ?');
+    $st->execute([group_id()]);
+    $row = $st->fetch();
+    $s = $row && $row['doc_settings'] ? json_decode($row['doc_settings'], true) : [];
+    return is_array($s) ? $s : [];
+}
+
+function doc_settings_get(): never
+{
+    Auth::requireAdmin();
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    json_response(doc_settings_load() + ['drive_configured' => GoogleDrive::configured()]);
+}
+
+function doc_settings_update(): never
+{
+    Auth::requireOwner();
+    Auth::enforceCsrf();
+    $b = read_json();
+    $out = doc_settings_load();
+    foreach (DOC_SETTINGS_STRS as $k) {
+        if (array_key_exists($k, $b)) {
+            $out[$k] = mb_substr(trim((string) ($b[$k] ?? '')), 0, 1024);
+        }
+    }
+    foreach (DOC_SETTINGS_TAGS as $k) {
+        if (array_key_exists($k, $b)) {
+            $ids = array_values(array_filter(array_map('strval', (array) $b[$k])));
+            if ($ids) {
+                // Ne garde que des tags matos du groupe.
+                $ph = implode(',', array_fill(0, count($ids), '?'));
+                $st = db()->prepare("SELECT id FROM gear_items WHERE group_id = ? AND id IN ($ph)");
+                $st->execute(array_merge([group_id()], $ids));
+                $ids = array_column($st->fetchAll(), 'id');
+            }
+            $out[$k] = $ids;
+        }
+    }
+    db()->prepare('UPDATE app_group SET doc_settings = ? WHERE id = ?')
+        ->execute([json_encode($out, JSON_UNESCAPED_UNICODE), group_id()]);
+    json_response(['ok' => true]);
+}
+
+/** Erreur Google Drive → réponse JSON lisible par l'interface. */
+function drive_fail(GoogleDriveError $e): never
+{
+    error_log('[kenata-drive] ' . $e->getMessage() . ' ' . $e->detail);
+    json_response(['error' => $e->getMessage(), 'detail' => $e->detail], 502);
+}
+
+/** Vérifie l'accès au dossier, aux modèles et au rider (Réglages). */
+function doc_settings_check(): never
+{
+    Auth::requireOwner();
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    $s = doc_settings_load();
+    $items = [
+        'folder_url' => 'Dossier des contrats', 'tpl_devis_url' => 'Modèle de devis',
+        'tpl_prive_url' => 'Modèle fête privée', 'tpl_petit_url' => 'Modèle petit événement',
+        'tpl_grand_url' => 'Modèle grand événement', 'rider_url' => 'Rider',
+    ];
+    if (!GoogleDrive::configured()) {
+        json_response(['configured' => false, 'items' => []]);
+    }
+    $out = [];
+    foreach ($items as $k => $label) {
+        $id = GoogleDrive::idFromUrl($s[$k] ?? '');
+        if (!$id) {
+            $out[] = ['key' => $k, 'label' => $label, 'ok' => false, 'detail' => 'lien manquant ou invalide'];
+            continue;
+        }
+        try {
+            $m = GoogleDrive::meta($id);
+            $ok = empty($m['trashed']);
+            $out[] = ['key' => $k, 'label' => $label, 'ok' => $ok, 'detail' => ($m['name'] ?? '') . ($ok ? '' : ' (dans la corbeille)')];
+        } catch (GoogleDriveError $e) {
+            $out[] = ['key' => $k, 'label' => $label, 'ok' => false, 'detail' => $e->getMessage() === 'drive_not_found' ? 'introuvable ou non partagé avec le compte du groupe' : $e->detail];
+        }
+    }
+    json_response(['configured' => true, 'items' => $out]);
+}
+
+function present_document(array $r): array
+{
+    return [
+        'id' => $r['id'],
+        'concert_id' => $r['concert_id'],
+        'kind' => $r['kind'],
+        'contract_type' => $r['contract_type'],
+        'name' => $r['name'],
+        'gdoc_url' => $r['gdoc_url'],
+        'amount' => $r['amount'] !== null ? (float) $r['amount'] : null,
+        'sent_at' => $r['sent_at'],
+        'sent_to' => $r['sent_to'],
+        'created_at' => $r['created_at'],
+    ];
+}
+
+function require_document(string $id): array
+{
+    $st = db()->prepare('SELECT * FROM concert_documents WHERE id = ? AND group_id = ?');
+    $st->execute([$id, group_id()]);
+    $row = $st->fetch();
+    if (!$row) {
+        json_response(['error' => 'not_found'], 404);
+    }
+    return $row;
+}
+
+function concert_documents_list(string $concertId): never
+{
+    Auth::requireMember();
+    require_concert($concertId);
+    $st = db()->prepare('SELECT * FROM concert_documents WHERE concert_id = ? AND group_id = ? ORDER BY created_at DESC');
+    $st->execute([$concertId, group_id()]);
+    json_response(array_map('present_document', $st->fetchAll()));
+}
+
+/** Contexte de génération (variables, conditions, avertissements) pour un concert. */
+function document_context(array $concert, array $opts): array
+{
+    require_once __DIR__ . '/lib/Documents.php';
+    $g = db()->prepare('SELECT name FROM app_group WHERE id = ?');
+    $g->execute([group_id()]);
+    $groupName = (string) ($g->fetchColumn() ?: config('group.name', 'Kenata'));
+    return Documents::context(present_concert($concert), doc_settings_load(), billing_load(), $groupName, $opts, date('Y-m-d'));
+}
+
+function document_kind_input(array $b): array
+{
+    $kind = in_array($b['kind'] ?? '', Documents::KINDS, true) ? $b['kind'] : null;
+    $type = array_key_exists((string) ($b['contract_type'] ?? ''), Documents::CONTRACT_TYPES) ? $b['contract_type'] : null;
+    if ($kind === null || ($kind === 'contrat' && $type === null)) {
+        json_response(['error' => 'invalid_kind'], 422);
+    }
+    return [$kind, $kind === 'contrat' ? $type : null];
+}
+
+/** Aperçu des valeurs avant génération (rien n'est créé). */
+function concert_document_preview(string $concertId): never
+{
+    Auth::requireAdmin();
+    require_once __DIR__ . '/lib/Documents.php';
+    $concert = require_concert($concertId);
+    $b = $_GET;
+    document_kind_input($b);
+    $ctx = document_context($concert, ['amount' => $b['amount'] ?? null, 'sur_facture' => !empty($b['sur_facture'])]);
+    json_response($ctx);
+}
+
+function concert_document_create(string $concertId): never
+{
+    Auth::requireAdmin();
+    Auth::enforceCsrf();
+    require_once __DIR__ . '/lib/Documents.php';
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    $concert = require_concert($concertId);
+    $b = read_json();
+    [$kind, $type] = document_kind_input($b);
+
+    $s = doc_settings_load();
+    $folder = GoogleDrive::idFromUrl($s['folder_url'] ?? '');
+    $tpl = GoogleDrive::idFromUrl($s[$kind === 'devis' ? 'tpl_devis_url' : "tpl_{$type}_url"] ?? '');
+    if (!GoogleDrive::configured()) {
+        json_response(['error' => 'drive_not_configured'], 422);
+    }
+    if (!$folder || !$tpl) {
+        json_response(['error' => 'documents_not_configured'], 422);
+    }
+
+    $ctx = document_context($concert, ['amount' => $b['amount'] ?? null, 'sur_facture' => !empty($b['sur_facture'])]);
+    $venue = trim(preg_replace('#[\\\\/:*?"<>|]+#', ' ', (string) ($concert['venue_name'] ?? ''))) ?: 'Concert';
+    $prefix = $concert['date'] ? str_replace('-', '', (string) $concert['date']) : date('Ymd');
+    $name = $prefix . ' - ' . ($kind === 'devis' ? 'Devis ' : '') . $venue;
+
+    try {
+        $res = Documents::generate($tpl, $folder, $name, $ctx['vars'], $ctx['flags']);
+    } catch (GoogleDriveError $e) {
+        drive_fail($e);
+    }
+    $id = uuidv4();
+    $amount = $ctx['vars']['cachet.montant'] !== '' ? Documents::parseAmount($ctx['vars']['cachet.montant']) : null;
+    db()->prepare('INSERT INTO concert_documents (id, group_id, concert_id, kind, contract_type, name, gdoc_id, gdoc_url, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$id, group_id(), $concertId, $kind, $type, $name, $res['id'], $res['url'], $amount]);
+    json_response([
+        'id' => $id, 'name' => $name, 'gdoc_url' => $res['url'],
+        'warnings' => array_values(array_unique(array_merge($ctx['warnings'], $res['warnings']))),
+    ], 201);
+}
+
+function document_pdf(string $id): never
+{
+    Auth::requireMember();
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    $doc = require_document($id);
+    try {
+        $pdf = GoogleDrive::exportPdf($doc['gdoc_id']);
+    } catch (GoogleDriveError $e) {
+        drive_fail($e);
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . str_replace('"', '', $doc['name']) . '.pdf"');
+    header('Content-Length: ' . strlen($pdf));
+    echo $pdf;
+    exit;
+}
+
+/** Envoie le document (PDF à jour) par mail, avec le rider si demandé ; copie le PDF dans le Drive. */
+function document_send(string $id): never
+{
+    Auth::requireAdmin();
+    Auth::enforceCsrf();
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    require_once __DIR__ . '/lib/Mailer.php';
+    $doc = require_document($id);
+    $b = read_json();
+    $to = trim((string) ($b['to'] ?? ''));
+    $subject = trim((string) ($b['subject'] ?? ''));
+    $bodyText = (string) ($b['body'] ?? '');
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        json_response(['error' => 'invalid_recipient'], 422);
+    }
+    if ($subject === '' || trim($bodyText) === '') {
+        json_response(['error' => 'empty_message'], 422);
+    }
+    $s = doc_settings_load();
+    try {
+        $pdf = GoogleDrive::exportPdf($doc['gdoc_id']);
+        $attachments = [['name' => $doc['name'] . '.pdf', 'type' => 'application/pdf', 'data' => $pdf]];
+        if (!empty($b['attach_rider'])) {
+            $riderId = GoogleDrive::idFromUrl($s['rider_url'] ?? '');
+            if (!$riderId) {
+                json_response(['error' => 'rider_not_configured'], 422);
+            }
+            $meta = GoogleDrive::meta($riderId, 'name,mimeType');
+            $isPdf = ($meta['mimeType'] ?? '') === 'application/pdf';
+            $rider = $isPdf ? GoogleDrive::download($riderId) : GoogleDrive::exportPdf($riderId);
+            $rname = (string) ($meta['name'] ?? 'Rider');
+            $attachments[] = ['name' => str_ends_with(strtolower($rname), '.pdf') ? $rname : $rname . '.pdf', 'type' => 'application/pdf', 'data' => $rider];
+        }
+    } catch (GoogleDriveError $e) {
+        drive_fail($e);
+    }
+
+    $html = preg_replace('#(https?://[^\s<]+)#', '<a href="$1">$1</a>', nl2br(htmlspecialchars($bodyText, ENT_QUOTES, 'UTF-8')));
+    [$ok, $err] = Mailer::send($to, $subject, $html, $bodyText, $attachments);
+    if (!$ok) {
+        json_response(['error' => 'send_failed', 'detail' => $err], 502);
+    }
+    db()->prepare('UPDATE concert_documents SET sent_at = NOW(), sent_to = ? WHERE id = ? AND group_id = ?')
+        ->execute([$to, $id, group_id()]);
+
+    // Copie du PDF envoyé dans le dossier du Drive (comme les contrats déjà archivés).
+    $folder = GoogleDrive::idFromUrl($s['folder_url'] ?? '');
+    $saved = true;
+    if ($folder) {
+        try {
+            $pid = GoogleDrive::savePdf($doc['name'] . '.pdf', $pdf, $folder, $doc['pdf_file_id'] ?: null);
+            db()->prepare('UPDATE concert_documents SET pdf_file_id = ? WHERE id = ?')->execute([$pid, $id]);
+        } catch (GoogleDriveError $e) {
+            $saved = false;
+            error_log('[kenata-drive] savePdf ' . $e->getMessage() . ' ' . $e->detail);
+        }
+    }
+    json_response(['ok' => true, 'pdf_saved' => $saved]);
+}
+
+/** Retire le document : Google Doc (et PDF) mis à la corbeille du Drive, ligne supprimée. */
+function document_delete(string $id): never
+{
+    Auth::requireAdmin();
+    Auth::enforceCsrf();
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    $doc = require_document($id);
+    foreach (array_filter([$doc['gdoc_id'], $doc['pdf_file_id']]) as $fid) {
+        try {
+            GoogleDrive::trash($fid);
+        } catch (GoogleDriveError $e) {
+            if ($e->getMessage() !== 'drive_not_found') {
+                drive_fail($e);
+            }
+        }
+    }
+    db()->prepare('DELETE FROM concert_documents WHERE id = ? AND group_id = ?')->execute([$id, group_id()]);
+    json_response(['ok' => true]);
+}
+
+// ---------------------------------------------------------------------------
 // Routage
 // ---------------------------------------------------------------------------
 
@@ -2511,6 +2841,16 @@ $routes = [
     ['POST',   '#^/invoices/([^/]+)/share$#',   'invoice_share_set'],
     ['POST',   '#^/invoices/([^/]+)/send$#',    'invoice_send'],
     ['DELETE', '#^/invoices/([^/]+)$#',         'invoice_delete'],
+
+    ['GET',    '#^/documents/settings$#',       'doc_settings_get'],
+    ['PATCH',  '#^/documents/settings$#',       'doc_settings_update'],
+    ['GET',    '#^/documents/check$#',          'doc_settings_check'],
+    ['GET',    '#^/documents/([^/]+)/pdf$#',    'document_pdf'],
+    ['POST',   '#^/documents/([^/]+)/send$#',   'document_send'],
+    ['DELETE', '#^/documents/([^/]+)$#',        'document_delete'],
+    ['GET',    '#^/concerts/([^/]+)/documents$#', 'concert_documents_list'],
+    ['GET',    '#^/concerts/([^/]+)/documents/preview$#', 'concert_document_preview'],
+    ['POST',   '#^/concerts/([^/]+)/documents$#', 'concert_document_create'],
 
     ['GET',    '#^/contacts$#',                 'contacts_list'],
     ['POST',   '#^/contacts$#',                 'contact_create'],

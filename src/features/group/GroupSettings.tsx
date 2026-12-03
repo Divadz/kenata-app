@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { MembersManager } from '../members/MembersManager';
+import { DocSettingsForm } from '../documents/DocSettingsForm';
 import { useBilling, updateBilling } from '../billing/useBilling';
 import type { BillingSettings } from '../../types/models';
 import { currentSubscription, disablePush, enablePush, isIOS, isStandalone, pushSupported } from '../../push';
@@ -58,6 +59,11 @@ export function GroupSettings() {
       {isOwner && (
         <Section title="Facturation" ownerOnly>
           <BillingForm />
+        </Section>
+      )}
+      {isOwner && (
+        <Section title="Devis & contrats" ownerOnly>
+          <DocSettingsForm />
         </Section>
       )}
       {isOwner && (

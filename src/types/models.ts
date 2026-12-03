@@ -178,6 +178,14 @@ export interface ConcertDetail extends ConcertSummary {
   roadmap: RoadmapItem[] | null;
   /** Ids des éléments matos cochés pour ce concert (figés à la création depuis les défauts). */
   gear_checklist: string[] | null;
+  /** Signataire côté organisateur (contrat) ; à défaut, le nom du contact organisateur. */
+  contract_signer?: string | null;
+  /** Nombre / format des sets, si précisé au contrat (« 2 sets de 1h »). */
+  sets_info?: string | null;
+  /** Montant GUSO du sonorisateur, s'il diffère d'une part égale. */
+  guso_sound_fee?: number | null;
+  /** Date de réception du contrat signé (YYYY-MM-DD). */
+  contract_signed_at?: string | null;
 }
 
 // --- Facturation (association) ---
@@ -310,4 +318,48 @@ export interface SongProposal {
   comment_count: number;
   /** Présent uniquement sur GET /proposals/:id. */
   comments?: ProposalComment[];
+}
+
+// --- Devis & contrats (Google Docs) ---
+
+export type DocKind = 'devis' | 'contrat';
+export type ContractType = 'prive' | 'petit' | 'grand';
+
+export interface DocSettings {
+  folder_url?: string;
+  tpl_devis_url?: string;
+  tpl_prive_url?: string;
+  tpl_petit_url?: string;
+  tpl_grand_url?: string;
+  rider_url?: string;
+  rider_version?: string;
+  representative?: string;
+  representative_title?: string;
+  sign_city?: string;
+  court?: string;
+  listen_url?: string;
+  tags_sono_orga?: string[];
+  tags_sound_engineer?: string[];
+  tags_outdoor?: string[];
+  /** Lecture seule : accès Drive configuré côté serveur. */
+  drive_configured?: boolean;
+}
+
+export interface ConcertDocument {
+  id: string;
+  concert_id: string;
+  kind: DocKind;
+  contract_type: ContractType | null;
+  name: string;
+  gdoc_url: string;
+  amount: number | null;
+  sent_at: string | null;
+  sent_to: string | null;
+  created_at: string;
+}
+
+export interface DocPreview {
+  vars: Record<string, string>;
+  flags: Record<string, string | boolean>;
+  warnings: string[];
 }

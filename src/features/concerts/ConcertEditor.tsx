@@ -11,6 +11,7 @@ import { AddressAutocomplete } from '../../components/AddressAutocomplete';
 import { ContactField } from '../contacts/ContactField';
 import { useContacts } from '../contacts/useContacts';
 import { InvoicePanel } from '../billing/InvoicePanel';
+import { DocumentsPanel } from '../documents/DocumentsPanel';
 import { useGroup } from '../group/useGroup';
 import { PayModal, fullDate } from './PayModal';
 import { useAuth } from '../../auth/AuthProvider';
@@ -40,7 +41,7 @@ const ROLES: { id: Role; label: string }[] = [
 export function ConcertEditor() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { sectionOrder, member } = useAuth();
+  const { sectionOrder, member, isAdmin } = useAuth();
   const { meta } = useGroup();
   const { setlists } = useSetlists();
   const { items: gearItems } = useGearItems();
@@ -97,10 +98,6 @@ export function ConcertEditor() {
     else delete next[role];
     save({ contacts: next });
   }
-  function setContractAddress(value: string) {
-    setC((prev) => (prev ? { ...prev, contacts: { ...(prev.contacts ?? {}), contract_address: value } } : prev));
-  }
-  const saveContacts = () => save({ contacts: cRef.current?.contacts ?? null });
 
   function commitArr<K extends 'ticket_links' | 'roadmap' | 'gear_checklist'>(
     key: K,
@@ -335,16 +332,6 @@ export function ConcertEditor() {
               reloadDir={reloadDir}
             />
           ))}
-          <label className="field full">
-            <span>Adresse contrat</span>
-            <textarea
-              rows={3}
-              placeholder="Raison sociale, adresse complète, SIRET… (servira à générer le contrat)"
-              value={contacts.contract_address ?? ''}
-              onChange={(e) => setContractAddress(e.target.value)}
-              onBlur={saveContacts}
-            />
-          </label>
         </div>
       </div>
     ),
@@ -609,10 +596,23 @@ export function ConcertEditor() {
       {essentiel}
       {sectionOrder.map((k) => sections[k])}
 
-      {member?.role === 'owner' && (
+      {member?.role && (
+        <DocumentsPanel
+          concert={c}
+          groupName={meta?.name || 'Kenata'}
+          canEdit={isAdmin}
+          onPatch={(patch) => {
+            setC((prev) => (prev ? { ...prev, ...patch } : prev));
+            save(patch);
+          }}
+        />
+      )}
+
+      {member?.role && (
         <InvoicePanel
           concert={c}
           groupName={meta?.name || 'Kenata'}
+          canEdit={isAdmin}
           onSent={() => void getConcert(id).then(setC)}
         />
       )}

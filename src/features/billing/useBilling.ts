@@ -2,17 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, uploadFile } from '../../api/client';
 import type { BillingSettings, Invoice } from '../../types/models';
 
-export function useBilling() {
+/** Paramètres de facturation (owner et admins) ; `enabled=false` pour ne rien charger. */
+export function useBilling(enabled = true) {
   const [settings, setSettings] = useState<BillingSettings | null>(null);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     try {
       setSettings(await api<BillingSettings>('/billing'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     void reload();

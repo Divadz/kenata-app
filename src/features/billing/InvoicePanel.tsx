@@ -47,13 +47,16 @@ export function InvoicePanel({
   concert,
   groupName,
   onSent,
+  canEdit = true,
 }: {
   concert: ConcertDetail;
   groupName: string;
   onSent?: () => void;
+  /** Owner et admins : générer, envoyer, supprimer. Les membres consultent. */
+  canEdit?: boolean;
 }) {
   const { invoices, reload } = useInvoices(concert.id);
-  const { settings } = useBilling();
+  const { settings } = useBilling(canEdit);
   const [open, setOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [delMsg, setDelMsg] = useState<string | null>(null);
@@ -83,7 +86,7 @@ export function InvoicePanel({
       {invoices.length > 0 ? (
         <ul className="list">
           {invoices.map((inv) => (
-            <InvoiceRow key={inv.id} inv={inv} onDelete={remove} onChanged={reload} onSend={setSendTarget} />
+            <InvoiceRow key={inv.id} inv={inv} canEdit={canEdit} onDelete={remove} onChanged={reload} onSend={setSendTarget} />
           ))}
         </ul>
       ) : (
@@ -109,6 +112,7 @@ export function InvoicePanel({
         </p>
       )}
 
+      {canEdit && (
       <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
         {concert.fee_guso ? (
           <span className="muted small">
@@ -123,6 +127,7 @@ export function InvoicePanel({
           ⬆ Importer un PDF
         </button>
       </div>
+      )}
 
       {open && (
         <InvoiceModal
@@ -149,11 +154,13 @@ export function InvoicePanel({
 
 function InvoiceRow({
   inv,
+  canEdit,
   onDelete,
   onChanged,
   onSend,
 }: {
   inv: Invoice;
+  canEdit: boolean;
   onDelete: (id: string, number: string) => void;
   onChanged: () => Promise<void> | void;
   onSend: (inv: Invoice) => void;
@@ -192,14 +199,19 @@ function InvoiceRow({
           <a className="btn small" href={invoicePdfUrl(inv.id)} target="_blank" rel="noreferrer">
             PDF
           </a>
-          <button className="btn small primary" onClick={() => onSend(inv)}>
-            ✉ Envoyer
-          </button>
-          <button className="btn small danger" onClick={() => onDelete(inv.id, inv.number)}>
-            Suppr.
-          </button>
+          {canEdit && (
+            <>
+              <button className="btn small primary" onClick={() => onSend(inv)}>
+                ✉ Envoyer
+              </button>
+              <button className="btn small danger" onClick={() => onDelete(inv.id, inv.number)}>
+                Suppr.
+              </button>
+            </>
+          )}
         </span>
       </div>
+      {canEdit && (
       <div className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
         {inv.share_token ? (
           <>
@@ -216,6 +228,7 @@ function InvoiceRow({
           </button>
         )}
       </div>
+      )}
     </li>
   );
 }

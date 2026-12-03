@@ -923,3 +923,11 @@ code { font-family: var(--mono); font-size: 0.85em; color: var(--cyan); }
 .prop-toolbar { gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .sort-toggle { flex: none; white-space: nowrap; margin-left: auto; }
 .sort-toggle.toggled { color: var(--amber); border-color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+
+/* Devis & contrats : aperçu avant génération */
+.doc-preview { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.5rem 0.7rem; }
+.doc-preview .list li { align-items: flex-start; gap: 0.75rem; }
+.doc-preview .list li > span:first-child { color: var(--muted); white-space: nowrap; }
+.doc-preview .list li > span:last-child { text-align: right; }
+.doc-preview ul.warn { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+.pre { white-space: pre-line; }

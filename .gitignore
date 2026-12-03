@@ -20,6 +20,9 @@ api/_export.php
 Facture_*.pdf
 Facture_*.png
 
+# Modèles de contrat et rider : hors dépôt (liens dans les Réglages de l'appli)
+contrats/
+
 # Affiches uploadées (générées à l'exécution)
 uploads/
 

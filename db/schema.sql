@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS app_group (
   onboarding_pct INT          NOT NULL DEFAULT 0,
   concert_section_order JSON   NULL,
   invoice_settings JSON        NULL,
+  doc_settings   JSON         NULL,
   created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -176,6 +177,10 @@ CREATE TABLE IF NOT EXISTS concerts (
   paid                TINYINT(1)   NOT NULL DEFAULT 0,
   paid_date           DATE         NULL,
   invoice_sent_at     DATETIME     NULL,
+  contract_signer     VARCHAR(255) NULL,
+  sets_info           VARCHAR(255) NULL,
+  guso_sound_fee      DECIMAL(10,2) NULL,
+  contract_signed_at  DATE         NULL,
   notes               TEXT         NULL,
   contacts            JSON         NULL,
   ticket_links        JSON         NULL,
@@ -338,6 +343,27 @@ CREATE TABLE IF NOT EXISTS song_proposal_comments (
   KEY idx_prop (proposal_id, created_at),
   CONSTRAINT fk_pcom_prop FOREIGN KEY (proposal_id) REFERENCES song_proposals(id) ON DELETE CASCADE,
   CONSTRAINT fk_pcom_user FOREIGN KEY (user_id)     REFERENCES users(id)          ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Devis et contrats générés (Google Docs du Drive du groupe).
+CREATE TABLE IF NOT EXISTS concert_documents (
+  id            CHAR(36)     NOT NULL,
+  group_id      VARCHAR(64)  NOT NULL,
+  concert_id    CHAR(36)     NOT NULL,
+  kind          ENUM('devis','contrat') NOT NULL,
+  contract_type ENUM('prive','petit','grand') NULL,
+  name          VARCHAR(255) NOT NULL,
+  gdoc_id       VARCHAR(128) NOT NULL,
+  gdoc_url      VARCHAR(512) NOT NULL,
+  pdf_file_id   VARCHAR(128) NULL,
+  amount        DECIMAL(10,2) NULL,
+  sent_at       DATETIME     NULL,
+  sent_to       VARCHAR(255) NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_concert (concert_id, created_at),
+  CONSTRAINT fk_cdoc_group   FOREIGN KEY (group_id)   REFERENCES app_group(id) ON DELETE CASCADE,
+  CONSTRAINT fk_cdoc_concert FOREIGN KEY (concert_id) REFERENCES concerts(id)  ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Amorçage du groupe unique (renseigne l'id depuis la config : ex. 'kenata').
