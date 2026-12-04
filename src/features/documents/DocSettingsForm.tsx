@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DocSettings } from '../../types/models';
 import { useGearItems } from '../gear/useGearItems';
 import { DriveLinkField } from './DriveLinkField';
-import { updateDocSettings, useDocSettings } from './useDocuments';
+import { MAIL_DEFAULTS, MAIL_VARS, type MailKey, updateDocSettings, useDocSettings } from './useDocuments';
 
 type StrKey = Exclude<keyof DocSettings, 'tags_sono_orga' | 'tags_sound_engineer' | 'tags_outdoor' | 'drive_configured'>;
 type TagKey = 'tags_sono_orga' | 'tags_sound_engineer' | 'tags_outdoor';
@@ -39,6 +39,37 @@ export function DocSettingsForm() {
       return { ...p, [k]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] };
     });
 
+  // Un texte de mail resté identique au texte par défaut n'est pas enregistré : il suivra ses évolutions.
+  const mailValue = (k: MailKey) => (f[k] ?? '').trim() || MAIL_DEFAULTS[k];
+  const setMail = (k: MailKey, v: string) => setF((p) => ({ ...p, [k]: v.trim() === MAIL_DEFAULTS[k] ? '' : v }));
+  const mailBlock = (kind: 'devis' | 'contrat', title: string) => {
+    const sk = `mail_${kind}_subject` as const;
+    const bk = `mail_${kind}_body` as const;
+    const custom = !!((f[sk] ?? '').trim() || (f[bk] ?? '').trim());
+    return (
+      <div className="stack" style={{ gap: '0.4rem', marginBottom: '0.8rem' }}>
+        <div className="row between">
+          <strong>{title}</strong>
+          {custom ? (
+            <button type="button" className="btn small" onClick={() => setF((p) => ({ ...p, [sk]: '', [bk]: '' }))}>
+              Rétablir le texte par défaut
+            </button>
+          ) : (
+            <span className="muted small">texte par défaut</span>
+          )}
+        </div>
+        <label className="field">
+          <span>Objet</span>
+          <input value={mailValue(sk)} onChange={(e) => setMail(sk, e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Message</span>
+          <textarea rows={9} value={mailValue(bk)} onChange={(e) => setMail(bk, e.target.value)} />
+        </label>
+      </div>
+    );
+  };
+
   async function save() {
     setBusy(true);
     setSaved(null);
@@ -58,7 +89,7 @@ export function DocSettingsForm() {
     <>
       <p className="muted small">
         Les devis et contrats sont générés à partir de modèles Google Docs du Drive du groupe, puis rangés dans le dossier
-        Contrats. Colle les liens (bouton Partager › Copier le lien, ou l'adresse de la page).
+        Contrats. Choisis chaque document dans le Drive (ou colle son lien).
       </p>
       {settings && !settings.drive_configured && (
         <p className="warn small">L'accès au Google Drive du groupe n'est pas encore configuré sur le serveur.</p>
@@ -85,6 +116,20 @@ export function DocSettingsForm() {
         />
       ))}
       {field('rider_version', 'Version du rider citée au contrat', 'version 2026.2')}
+
+      <h4>Mails d'envoi</h4>
+      <p className="muted small">
+        Texte proposé à l'envoi d'un devis ou d'un contrat ; il reste modifiable avant chaque envoi. Variables :{' '}
+        {MAIL_VARS.map((v, i) => (
+          <span key={v.name}>
+            {i > 0 && ', '}
+            <code>{`{${v.name}}`}</code> {v.help}
+          </span>
+        ))}
+        .
+      </p>
+      {mailBlock('devis', 'Devis')}
+      {mailBlock('contrat', 'Contrat (envoyé avec le rider)')}
 
       <h4>Association</h4>
       <div className="grid2">

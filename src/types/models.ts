@@ -338,6 +338,11 @@ export interface DocSettings {
   sign_city?: string;
   court?: string;
   listen_url?: string;
+  /** Modèles de mail (vides : texte par défaut). Variables {groupe} {date} {lieu} {document} {signature}. */
+  mail_devis_subject?: string;
+  mail_devis_body?: string;
+  mail_contrat_subject?: string;
+  mail_contrat_body?: string;
   tags_sono_orga?: string[];
   tags_sound_engineer?: string[];
   tags_outdoor?: string[];

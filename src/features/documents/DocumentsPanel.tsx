@@ -9,6 +9,9 @@ import {
   deleteDocument,
   docLabel,
   documentPdfUrl,
+  fillMail,
+  MAIL_DEFAULTS,
+  type MailKey,
   previewDocument,
   sendDocument,
   useConcertDocuments,
@@ -482,29 +485,33 @@ function SendModal({
   onSent: () => void;
 }) {
   const { settings: billing } = useBilling();
+  const { settings: docSettings } = useDocSettings();
   const isContract = doc.kind === 'contrat';
   const dateFr = frDate(concert.date);
-  const venue = concert.venue_name ?? '';
-  const what = isContract ? 'Contrat' : 'Devis';
-  const signature = billing?.email_signature ?? '';
+  const kind = isContract ? 'contrat' : 'devis';
 
   const [to, setTo] = useState(doc.sent_to ?? concert.contacts?.org?.email ?? '');
-  const [subject, setSubject] = useState(`${what} ${[groupName, venue, dateFr].filter(Boolean).join(' - ')}`);
+  const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [rider, setRider] = useState(isContract);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Corps par défaut, une fois la signature chargée.
+  // Objet et corps par défaut (réglages Devis & contrats), une fois les réglages et la signature chargés.
   useEffect(() => {
-    if (body) return;
-    setBody(
-      isContract
-        ? `Bonjour,\n\nVous trouverez ci-joint le contrat pour le concert de ${groupName}${dateFr ? ' du ' + dateFr : ''}${venue ? ' (' + venue + ')' : ''}, ainsi que notre fiche technique et rider.\n\nMerci de nous le retourner signé, avec la mention « Lu et approuvé ». N'hésitez pas à nous contacter pour toute question.\n\n${signature}`
-        : `Bonjour,\n\nComme convenu, vous trouverez ci-joint notre devis pour un concert de ${groupName}${dateFr ? ' le ' + dateFr : ''}${venue ? ' (' + venue + ')' : ''}.\n\nN'hésitez pas à nous contacter pour toute question.\n\n${signature}`
-    );
+    if (!billing || !docSettings || subject || body) return;
+    const vars = {
+      groupe: groupName,
+      date: dateFr,
+      lieu: concert.venue_name ?? '',
+      document: doc.name,
+      signature: billing.email_signature ?? '',
+    };
+    const tpl = (k: MailKey) => docSettings[k]?.trim() || MAIL_DEFAULTS[k];
+    setSubject(fillMail(tpl(`mail_${kind}_subject`), vars, true));
+    setBody(fillMail(tpl(`mail_${kind}_body`), vars));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [billing]);
+  }, [billing, docSettings]);
 
   async function submit() {
     setBusy(true);

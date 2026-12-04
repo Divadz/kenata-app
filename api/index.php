@@ -2486,6 +2486,7 @@ function push_test(): never
 const DOC_SETTINGS_STRS = [
     'folder_url', 'tpl_devis_url', 'tpl_prive_url', 'tpl_petit_url', 'tpl_grand_url', 'rider_url', 'rider_version',
     'representative', 'representative_title', 'sign_city', 'court', 'listen_url',
+    'mail_devis_subject', 'mail_devis_body', 'mail_contrat_subject', 'mail_contrat_body',
 ];
 const DOC_SETTINGS_TAGS = ['tags_sono_orga', 'tags_sound_engineer', 'tags_outdoor'];
 
@@ -2513,7 +2514,7 @@ function doc_settings_update(): never
     $out = doc_settings_load();
     foreach (DOC_SETTINGS_STRS as $k) {
         if (array_key_exists($k, $b)) {
-            $out[$k] = mb_substr(trim((string) ($b[$k] ?? '')), 0, 1024);
+            $out[$k] = mb_substr(trim((string) ($b[$k] ?? '')), 0, str_ends_with($k, '_body') ? 8000 : 1024);
         }
     }
     foreach (DOC_SETTINGS_TAGS as $k) {
