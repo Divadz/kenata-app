@@ -28,7 +28,7 @@ export function DocSettingsForm() {
   if (loading) return <p className="muted small">Chargement…</p>;
 
   const field = (k: StrKey, label: string, ph = '') => (
-    <label className="field">
+    <label className="field full">
       <span>{label}</span>
       <input value={(f[k] as string | undefined) ?? ''} onChange={(e) => setF((p) => ({ ...p, [k]: e.target.value }))} placeholder={ph} />
     </label>
@@ -47,8 +47,8 @@ export function DocSettingsForm() {
     const bk = `mail_${kind}_body` as const;
     const custom = !!((f[sk] ?? '').trim() || (f[bk] ?? '').trim());
     return (
-      <div className="stack" style={{ gap: '0.4rem', marginBottom: '0.8rem' }}>
-        <div className="row between">
+      <div className="stack full" style={{ gap: '0.4rem', marginBottom: '0.8rem' }}>
+        <div className="row between full">
           <strong>{title}</strong>
           {custom ? (
             <button type="button" className="btn small" onClick={() => setF((p) => ({ ...p, [sk]: '', [bk]: '' }))}>
@@ -58,11 +58,11 @@ export function DocSettingsForm() {
             <span className="muted small">texte par défaut</span>
           )}
         </div>
-        <label className="field">
+        <label className="field full">
           <span>Objet</span>
           <input value={mailValue(sk)} onChange={(e) => setMail(sk, e.target.value)} />
         </label>
-        <label className="field">
+        <label className="field full">
           <span>Message</span>
           <textarea rows={9} value={mailValue(bk)} onChange={(e) => setMail(bk, e.target.value)} />
         </label>
