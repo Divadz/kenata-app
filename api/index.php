@@ -2541,36 +2541,65 @@ function drive_fail(GoogleDriveError $e): never
     json_response(['error' => $e->getMessage(), 'detail' => $e->detail], 502);
 }
 
-/** Vérifie l'accès au dossier, aux modèles et au rider (Réglages). */
-function doc_settings_check(): never
+/** Décrit un lien Drive (Réglages) : nom, type, chemin, état. Sert aussi pour un lien pas encore enregistré. */
+function drive_info(): never
 {
     Auth::requireOwner();
     require_once __DIR__ . '/lib/GoogleDrive.php';
-    $s = doc_settings_load();
-    $items = [
-        'folder_url' => 'Dossier des contrats', 'tpl_devis_url' => 'Modèle de devis',
-        'tpl_prive_url' => 'Modèle fête privée', 'tpl_petit_url' => 'Modèle petit événement',
-        'tpl_grand_url' => 'Modèle grand événement', 'rider_url' => 'Rider',
-    ];
     if (!GoogleDrive::configured()) {
-        json_response(['configured' => false, 'items' => []]);
+        json_response(['error' => 'drive_not_configured'], 422);
     }
-    $out = [];
-    foreach ($items as $k => $label) {
-        $id = GoogleDrive::idFromUrl($s[$k] ?? '');
-        if (!$id) {
-            $out[] = ['key' => $k, 'label' => $label, 'ok' => false, 'detail' => 'lien manquant ou invalide'];
-            continue;
-        }
-        try {
-            $m = GoogleDrive::meta($id);
-            $ok = empty($m['trashed']);
-            $out[] = ['key' => $k, 'label' => $label, 'ok' => $ok, 'detail' => ($m['name'] ?? '') . ($ok ? '' : ' (dans la corbeille)')];
-        } catch (GoogleDriveError $e) {
-            $out[] = ['key' => $k, 'label' => $label, 'ok' => false, 'detail' => $e->getMessage() === 'drive_not_found' ? 'introuvable ou non partagé avec le compte du groupe' : $e->detail];
-        }
+    $id = GoogleDrive::idFromUrl((string) ($_GET['url'] ?? ''));
+    if (!$id) {
+        json_response(['error' => 'invalid_link'], 422);
     }
-    json_response(['configured' => true, 'items' => $out]);
+    try {
+        $m = GoogleDrive::meta($id, 'id,name,mimeType,webViewLink,trashed,modifiedTime,parents,capabilities(canAddChildren,canCopy)');
+    } catch (GoogleDriveError $e) {
+        json_response(['error' => $e->getMessage() === 'drive_not_found' ? 'not_found' : 'drive_error', 'detail' => $e->detail], $e->getMessage() === 'drive_not_found' ? 404 : 502);
+    }
+    json_response([
+        'id' => $m['id'] ?? $id,
+        'name' => (string) ($m['name'] ?? ''),
+        'mime' => (string) ($m['mimeType'] ?? ''),
+        'url' => (string) ($m['webViewLink'] ?? ''),
+        'trashed' => !empty($m['trashed']),
+        'modified' => (string) ($m['modifiedTime'] ?? ''),
+        'path' => GoogleDrive::path((array) ($m['parents'] ?? [])),
+        'parent' => (string) ($m['parents'][0] ?? ''),
+        'can_add' => !empty($m['capabilities']['canAddChildren']),
+        'can_copy' => !empty($m['capabilities']['canCopy']),
+    ]);
+}
+
+/** Explorateur du Drive du groupe (Réglages) : contenu d'un dossier ou recherche par nom. */
+function drive_browse(): never
+{
+    Auth::requireOwner();
+    require_once __DIR__ . '/lib/GoogleDrive.php';
+    if (!GoogleDrive::configured()) {
+        json_response(['error' => 'drive_not_configured'], 422);
+    }
+    $folder = (string) ($_GET['folder'] ?? 'root');
+    if (!preg_match('/^(root|shared|[A-Za-z0-9_-]{10,})$/', $folder)) {
+        $folder = 'root';
+    }
+    $search = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
+    try {
+        $items = GoogleDrive::listFiles($folder, $search);
+        if ($search !== '') {
+            $trail = [['id' => 'search', 'name' => "Recherche « $search »"]];
+        } elseif ($folder === 'root') {
+            $trail = [['id' => 'root', 'name' => 'Mon Drive']];
+        } elseif ($folder === 'shared') {
+            $trail = [['id' => 'shared', 'name' => 'Partagés avec moi']];
+        } else {
+            $trail = GoogleDrive::trail($folder);
+        }
+    } catch (GoogleDriveError $e) {
+        drive_fail($e);
+    }
+    json_response(['trail' => $trail, 'items' => $items]);
 }
 
 function present_document(array $r): array
@@ -2844,7 +2873,8 @@ $routes = [
 
     ['GET',    '#^/documents/settings$#',       'doc_settings_get'],
     ['PATCH',  '#^/documents/settings$#',       'doc_settings_update'],
-    ['GET',    '#^/documents/check$#',          'doc_settings_check'],
+    ['GET',    '#^/documents/drive-info$#',     'drive_info'],
+    ['GET',    '#^/documents/drive-browse$#',   'drive_browse'],
     ['GET',    '#^/documents/([^/]+)/pdf$#',    'document_pdf'],
     ['POST',   '#^/documents/([^/]+)/send$#',   'document_send'],
     ['DELETE', '#^/documents/([^/]+)$#',        'document_delete'],

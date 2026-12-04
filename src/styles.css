@@ -931,3 +931,26 @@ code { font-family: var(--mono); font-size: 0.85em; color: var(--cyan); }
 .doc-preview .list li > span:last-child { text-align: right; }
 .doc-preview ul.warn { margin: 0.5rem 0 0; padding-left: 1.1rem; }
 .pre { white-space: pre-line; }
+
+/* Liens Google Drive des Réglages */
+.drive-card { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.5rem 0.65rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
+.drive-card.bad { border-color: var(--amber); }
+.drive-icon { font-size: 1.35rem; line-height: 1.2; }
+.drive-main { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1; }
+.drive-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.drive-main .muted { overflow-wrap: anywhere; }
+.drive-field input { margin-top: 0.35rem; }
+
+/* Explorateur Google Drive */
+.drive-picker { max-width: 560px; }
+.drive-trail { display: flex; flex-wrap: wrap; gap: 0.1rem; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--cyan); cursor: pointer; font: inherit; }
+.link-btn:hover { text-decoration: underline; }
+.drive-list { list-style: none; margin: 0; padding: 0; max-height: min(55vh, 420px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.drive-list > li { border-bottom: 1px solid var(--line-soft); }
+.drive-list > li:last-child { border-bottom: 0; }
+.drive-list > li.muted, .drive-list > li.error { padding: 0.6rem 0.75rem; }
+.drive-item { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.55rem 0.75rem; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.drive-item:hover:not(:disabled) { background: var(--panel-2); }
+.drive-item.dim { opacity: 0.45; cursor: default; }
+.drive-item-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -32,14 +32,21 @@ export function updateDocSettings(patch: Partial<DocSettings>) {
   return api('/documents/settings', { method: 'PATCH', body: patch });
 }
 
-export interface DocCheckItem {
-  key: string;
-  label: string;
-  ok: boolean;
-  detail: string;
+/** Description d'un lien Drive (nom, type, chemin), résolue par le serveur. */
+export interface DriveInfo {
+  id: string;
+  name: string;
+  mime: string;
+  url: string;
+  trashed: boolean;
+  modified: string;
+  path: string[];
+  parent: string;
+  can_add: boolean;
+  can_copy: boolean;
 }
-export function checkDocSettings() {
-  return api<{ configured: boolean; items: DocCheckItem[] }>('/documents/check');
+export function driveInfo(url: string) {
+  return api<DriveInfo>(`/documents/drive-info?url=${encodeURIComponent(url)}`);
 }
 
 export function useConcertDocuments(concertId: string) {
@@ -90,4 +97,16 @@ export function sendDocument(id: string, body: { to: string; subject: string; bo
 
 export function deleteDocument(id: string) {
   return api(`/documents/${id}`, { method: 'DELETE' });
+}
+
+export interface DriveItem {
+  id: string;
+  name: string;
+  mime: string;
+  modified: string;
+}
+/** Contenu d'un dossier du Drive du groupe ('root', 'shared' ou id), ou recherche par nom (q). */
+export function driveBrowse(folder: string, q = '') {
+  const p = new URLSearchParams(q ? { q } : { folder });
+  return api<{ trail: { id: string; name: string }[]; items: DriveItem[] }>(`/documents/drive-browse?${p}`);
 }

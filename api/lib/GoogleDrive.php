@@ -118,6 +118,84 @@ final class GoogleDrive
         return self::json('GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($id) . '?fields=' . rawurlencode($fields));
     }
 
+    /**
+     * Chemin lisible des dossiers parents (« Mon Drive › Contrats › Modèles »).
+     * Un dossier parent inaccessible (fichier partagé) est noté « Partagé avec moi ».
+     * @param string[] $parents
+     * @return string[]
+     */
+    public static function path(array $parents): array
+    {
+        if (!$parents) {
+            return ['Partagés avec moi'];
+        }
+        return array_column(self::trail((string) $parents[0]), 'name');
+    }
+
+    private static ?string $rootId = null;
+
+    /** Identifiant du « Mon Drive » du compte. */
+    public static function rootId(): string
+    {
+        return self::$rootId ??= (string) (self::meta('root', 'id')['id'] ?? '');
+    }
+
+    /** Fil d'Ariane d'un dossier, de la racine au dossier lui-même : [[id, nom], …]. */
+    public static function trail(string $folderId): array
+    {
+        $root = self::rootId();
+        $out = [];
+        $pid = $folderId;
+        for ($i = 0; $pid && $i < 12; $i++) {
+            if ($pid === $root || $pid === 'root') {
+                array_unshift($out, ['id' => 'root', 'name' => 'Mon Drive']);
+                return $out;
+            }
+            try {
+                $m = self::meta($pid, 'id,name,parents');
+            } catch (GoogleDriveError $e) {
+                break; // parent non visible : élément partagé
+            }
+            array_unshift($out, ['id' => (string) $m['id'], 'name' => (string) ($m['name'] ?? '?')]);
+            $pid = $m['parents'][0] ?? null;
+        }
+        array_unshift($out, ['id' => 'shared', 'name' => 'Partagés avec moi']);
+        return $out;
+    }
+
+    /**
+     * Liste des fichiers : contenu d'un dossier ('root', 'shared' ou id), ou recherche par nom.
+     * @return array<int,array{id:string,name:string,mime:string,modified:string}>
+     */
+    public static function listFiles(string $folder, string $search = ''): array
+    {
+        $esc = static fn (string $v): string => addcslashes($v, "\\'");
+        if ($search !== '') {
+            $q = "name contains '" . $esc($search) . "' and trashed = false";
+        } elseif ($folder === 'shared') {
+            $q = 'sharedWithMe = true and trashed = false';
+        } else {
+            $q = "'" . $esc($folder) . "' in parents and trashed = false";
+        }
+        $out = [];
+        $token = null;
+        do {
+            $url = 'https://www.googleapis.com/drive/v3/files?' . http_build_query(array_filter([
+                'q' => $q,
+                'pageSize' => 200,
+                'orderBy' => 'folder,name_natural',
+                'fields' => 'nextPageToken,files(id,name,mimeType,modifiedTime)',
+                'pageToken' => $token,
+            ]));
+            $r = self::json('GET', $url);
+            foreach ($r['files'] ?? [] as $f) {
+                $out[] = ['id' => (string) $f['id'], 'name' => (string) $f['name'], 'mime' => (string) $f['mimeType'], 'modified' => (string) ($f['modifiedTime'] ?? '')];
+            }
+            $token = $r['nextPageToken'] ?? null;
+        } while ($token && count($out) < 600 && $search === '');
+        return $out;
+    }
+
     /** Copie un fichier (modèle) dans un dossier ; renvoie id + lien. */
     public static function copy(string $id, string $name, string $folderId): array
     {

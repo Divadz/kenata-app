@@ -162,6 +162,9 @@ export function DocumentsPanel({
                   )}
                 </span>
               </div>
+              <span className="muted small" title="Dans le dossier Contrats du Drive">
+                📄 {d.name}
+              </span>
               <div className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
                 <a className="btn small" href={documentPdfUrl(d.id)} target="_blank" rel="noreferrer">
                   PDF

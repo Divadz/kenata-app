@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { DocSettings } from '../../types/models';
 import { useGearItems } from '../gear/useGearItems';
-import { checkDocSettings, updateDocSettings, useDocSettings, type DocCheckItem } from './useDocuments';
+import { DriveLinkField } from './DriveLinkField';
+import { updateDocSettings, useDocSettings } from './useDocuments';
 
 type StrKey = Exclude<keyof DocSettings, 'tags_sono_orga' | 'tags_sound_engineer' | 'tags_outdoor' | 'drive_configured'>;
 type TagKey = 'tags_sono_orga' | 'tags_sound_engineer' | 'tags_outdoor';
@@ -19,8 +20,6 @@ export function DocSettingsForm() {
   const [f, setF] = useState<DocSettings>({});
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [check, setCheck] = useState<DocCheckItem[] | null>(null);
-  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     if (settings) setF(settings);
@@ -55,19 +54,6 @@ export function DocSettingsForm() {
       setBusy(false);
     }
   }
-  async function runCheck() {
-    setChecking(true);
-    setCheck(null);
-    try {
-      const r = await checkDocSettings();
-      setCheck(r.configured ? r.items : [{ key: 'x', label: 'Accès Drive', ok: false, detail: 'non configuré sur le serveur' }]);
-    } catch {
-      setCheck([{ key: 'x', label: 'Vérification', ok: false, detail: 'échec' }]);
-    } finally {
-      setChecking(false);
-    }
-  }
-
   return (
     <>
       <p className="muted small">
@@ -79,32 +65,26 @@ export function DocSettingsForm() {
       )}
 
       <h4>Google Drive</h4>
-      {field('folder_url', 'Dossier où ranger les documents', 'https://drive.google.com/drive/folders/…')}
-      {field('tpl_devis_url', 'Modèle de devis', 'https://docs.google.com/document/d/…')}
-      {field('tpl_prive_url', 'Modèle de contrat : fête privée')}
-      {field('tpl_petit_url', 'Modèle de contrat : petit événement')}
-      {field('tpl_grand_url', 'Modèle de contrat : grand événement')}
-      <div className="grid2">
-        {field('rider_url', 'Fiche technique / rider (PDF)', 'https://drive.google.com/file/d/…')}
-        {field('rider_version', 'Version du rider citée au contrat', 'version 2026.2')}
-      </div>
-      <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-        <button className="btn small" onClick={runCheck} disabled={checking}>
-          {checking ? 'Vérification…' : 'Vérifier les liens (enregistrés)'}
-        </button>
-      </div>
-      {check && (
-        <ul className="list small">
-          {check.map((c) => (
-            <li key={c.key}>
-              <span>
-                {c.ok ? '✅' : '⚠️'} {c.label}
-              </span>
-              <span className={c.ok ? 'muted' : 'warn'}>{c.detail}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {(
+        [
+          ['folder_url', 'Dossier où ranger les documents', 'folder'],
+          ['tpl_devis_url', 'Modèle de devis', 'gdoc'],
+          ['tpl_prive_url', 'Modèle de contrat : fête privée', 'gdoc'],
+          ['tpl_petit_url', 'Modèle de contrat : petit événement', 'gdoc'],
+          ['tpl_grand_url', 'Modèle de contrat : grand événement', 'gdoc'],
+          ['rider_url', 'Fiche technique / rider', 'pdf'],
+        ] as const
+      ).map(([k, label, expect]) => (
+        <DriveLinkField
+          key={k}
+          label={label}
+          expect={expect}
+          value={f[k] ?? ''}
+          saved={settings?.[k] ?? ''}
+          onChange={(v) => setF((p) => ({ ...p, [k]: v }))}
+        />
+      ))}
+      {field('rider_version', 'Version du rider citée au contrat', 'version 2026.2')}
 
       <h4>Association</h4>
       <div className="grid2">
